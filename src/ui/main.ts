@@ -341,6 +341,13 @@ function openOutline(): void {
   showOutline(crumbs[crumbs.length - 1] ?? crumbsEl);
 }
 
+function crumbLabel(text: string): HTMLSpanElement {
+  const label = document.createElement('span');
+  label.className = 'crumb-label';
+  label.textContent = text;
+  return label;
+}
+
 function crumbSeparator(): HTMLElement {
   const sep = document.createElement('span');
   sep.className = 'crumb-sep';
@@ -407,26 +414,30 @@ function renderCrumbs(): void {
   const name = parts.pop() ?? rel;
   parts.forEach((part, index) => {
     const relDir = parts.slice(0, index + 1).join('/');
+    const partWrap = document.createElement('span');
+    partWrap.className = 'crumb-part';
     if (!root) {
       const crumb = document.createElement('span');
       crumb.className = 'crumb dir';
-      crumb.textContent = part;
-      crumbsEl.append(crumb, crumbSeparator());
+      crumb.append(crumbLabel(part));
+      partWrap.append(crumb, crumbSeparator());
+      crumbsEl.append(partWrap);
       return;
     }
     const dir = [root, ...parts.slice(0, index + 1)].join(sep);
     const crumb = document.createElement('button');
     crumb.type = 'button';
     crumb.className = 'crumb dir';
-    crumb.textContent = part;
+    crumb.append(crumbLabel(part));
     setTip(crumb, `${relDir}\n点击浏览这一层的文件`);
     crumb.addEventListener('click', () => showFolderPicker(crumb, parentDir(dir), dir));
-    crumbsEl.append(crumb, crumbSeparator());
+    partWrap.append(crumb, crumbSeparator());
+    crumbsEl.append(partWrap);
   });
   const fileCrumb = document.createElement('button');
   fileCrumb.type = 'button';
   fileCrumb.className = 'crumb file';
-  fileCrumb.append(fileBadge(name), document.createTextNode(name));
+  fileCrumb.append(fileBadge(name), crumbLabel(name));
   if (root) {
     setTip(fileCrumb, `${rel}\n点击查看同一文件夹里的文件`);
     fileCrumb.addEventListener('click', () => showFolderPicker(fileCrumb, parentDir(current), current));
@@ -434,14 +445,15 @@ function renderCrumbs(): void {
     setTip(fileCrumb, `${current}\n点击查看文件大纲`);
     fileCrumb.addEventListener('click', () => showOutline(fileCrumb));
   }
-  crumbsEl.append(fileCrumb);
+  // The unsaved dot sits on the filename, and stays there when folders ellipsize.
+  const fileWrap = document.createElement('span');
+  fileWrap.className = 'crumb-file';
+  fileWrap.append(fileCrumb, dirtyEl);
+  crumbsEl.append(fileWrap);
 
   // While a preview is open this bar is the source tab, so it names the file.
   // The heading under the cursor stays on the breadcrumb only when there is no preview.
-  if (previewMode !== 'off') {
-    crumbsEl.scrollLeft = crumbsEl.scrollWidth;
-    return;
-  }
+  if (previewMode !== 'off') return;
 
   const path = view ? symbolPath(currentSymbols(), view.state.selection.main.head) : [];
   for (const symbol of path) {
@@ -451,13 +463,14 @@ function renderCrumbs(): void {
     const icon = document.createElement('span');
     icon.className = `sym sym-${symbol.kind}`;
     icon.textContent = SYMBOL_GLYPH[symbol.kind][0];
-    crumb.append(icon, document.createTextNode(symbol.name));
+    crumb.append(icon, crumbLabel(symbol.name));
     setTip(crumb, `${SYMBOL_GLYPH[symbol.kind][1]} ${symbol.name}\n点击查看文件大纲`);
     crumb.addEventListener('click', () => showOutline(crumb));
-    crumbsEl.append(crumbSeparator(), crumb);
+    const partWrap = document.createElement('span');
+    partWrap.className = 'crumb-part symbol-part';
+    partWrap.append(crumbSeparator(), crumb);
+    crumbsEl.append(partWrap);
   }
-  // Long paths keep their end in view, like VS Code's.
-  crumbsEl.scrollLeft = crumbsEl.scrollWidth;
 }
 
 // ── Status bar ──

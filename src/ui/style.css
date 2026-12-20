@@ -202,24 +202,40 @@ button.icon svg { width: 16px; height: 16px; }
 .view-tab-close:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
 #pane-actions {
   display: flex; align-items: center; gap: 2px;
-  flex: 1 1 auto; min-width: 0;
+  flex: 1 0 auto;
   padding-right: 2px;
 }
 #crumbs {
   flex: 0 1 auto; min-width: 0;
   display: flex; align-items: center;
-  overflow-x: auto; scrollbar-width: none;
+  overflow: hidden;
   white-space: nowrap;
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }
-#crumbs::-webkit-scrollbar { display: none; }
+/* A long path gives up folders first, then symbols. The filename and the
+   unsaved dot stay visible. */
+.crumb-part {
+  display: flex; align-items: center; min-width: 0;
+  flex: 0 8 auto; overflow: hidden;
+}
+.crumb-part.symbol-part { flex-shrink: 4; }
+.crumb-part .crumb { flex: 1 1 auto; min-width: 0; }
+.crumb-file {
+  display: flex; align-items: center; min-width: 0;
+  flex: 0 1 auto; overflow: hidden;
+}
 .crumb {
-  display: inline-flex; align-items: center; gap: 4px;
-  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 4px;
+  min-width: 0;
   height: 22px; padding: 0 4px;
   border: none; border-radius: 4px; background: transparent;
   color: inherit; font-size: 12px;
+}
+.crumb-file .crumb.file { flex: 1 1 auto; min-width: 0; }
+.crumb-label {
+  min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
 }
 button.crumb:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
 .crumb.file { color: hsl(var(--foreground)); }
@@ -227,7 +243,7 @@ button.crumb:hover { background: hsl(var(--accent)); color: hsl(var(--foreground
 .crumb-sep svg { width: 12px; height: 12px; }
 #dirty {
   flex: 0 0 auto;
-  width: 8px; height: 8px; margin: 0 4px;
+  width: 8px; height: 8px; margin-left: 2px;
   border-radius: 50%;
   background: hsl(var(--foreground) / 0.55);
 }
@@ -240,6 +256,7 @@ button.icon[data-open="true"] { background: hsl(var(--accent)); color: hsl(var(-
 /* File badges and symbol glyphs (VS Code's language and symbol colours). */
 .file-badge {
   display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto;
   min-width: 14px; height: 14px;
   font: 700 8.5px/1 var(--font-ui); letter-spacing: -.02em;
 }
