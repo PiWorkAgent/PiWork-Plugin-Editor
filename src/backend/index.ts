@@ -19,8 +19,6 @@ import {
  */
 
 const PANEL = 'editor';
-/** The review surface: a second panel of this plugin (protocol 13). */
-const CHANGES_PANEL = 'changes';
 const MAX_BYTES = 8 * 1024 * 1024;
 
 interface TabState {
@@ -35,26 +33,23 @@ interface TabState {
 const tabs = new Map<string, TabState>();
 
 /**
- * What the 改动 panel is looking at. One panel, one active conversation: the
- * host re-reports `panel.mounted` when the session or workspace changes, and
- * the page asks for `changes.state` at boot, so a missed push only costs a
- * stale view until the next reload.
- *
- * `requestedFile` is a preselection from the caller (an edit card in the chat
- * opens the panel with `{ file }`); it is sticky — a later mount without
- * params must not throw away the selection the user made.
+ * The conversation whose agent changes the editor reviews inline (Cursor's
+ * keep/undo model). Every panel mount reports it, and `session.changed`
+ * follows the user switching conversations.
  */
-interface ChangesState {
-  sessionId?: string;
-  workspaceId?: string;
-  root?: string | null;
-  requestedFile?: string;
+let sessionId: string | undefined;
+
+interface PendingFile {
+  path: string;
+  baseline: string | null;
+  current: string | null;
+  omitted?: string;
 }
 
-const changes: ChangesState = {};
-
-/** file.changed coalescing: a multi-file agent edit fires many events. */
-let changesRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+/** Tell every editor tab to re-read its review state. */
+function broadcastReviewRefresh(ctx: PluginContext): void {
+  for (const tabId of tabs.keys()) ctx.send(PANEL, 'review.refresh', {}, tabId);
+}
 
 /** One LSP client per (workspace, language), shared by that language's tabs. */
 const lspClients = new Map<string, LspClient>();
@@ -91,15 +86,6 @@ function lspPosition(params: Record<string, unknown>): { line: number; character
   };
 }
 
-/** Coalesce the burst of file.changed events a multi-file edit produces. */
-function scheduleChangesRefresh(ctx: PluginContext, delay = 400): void {
-  if (changesRefreshTimer) clearTimeout(changesRefreshTimer);
-  changesRefreshTimer = setTimeout(() => {
-    changesRefreshTimer = null;
-    ctx.send(CHANGES_PANEL, 'changes.reload', {});
-  }, delay);
-}
-
 function tabState(meta?: PanelMeta): [string, TabState] {
   const tabId = meta?.tabId ?? PANEL;
   let state = tabs.get(tabId);
@@ -133,21 +119,10 @@ function fileAndWorkspace(
 
 plugin({
   async onPanelMounted(panelId, params, ctx, meta) {
-    if (panelId === CHANGES_PANEL) {
-      const requested = paramsFile(params).file;
-      const changed =
-        meta?.sessionId !== changes.sessionId ||
-        meta?.workspaceId !== changes.workspaceId ||
-        (requested !== undefined && requested !== changes.requestedFile);
-      if (meta?.sessionId) changes.sessionId = meta.sessionId;
-      if (meta?.workspaceId) changes.workspaceId = meta.workspaceId;
-      if (requested) changes.requestedFile = requested;
-      // The page asks for `changes.state` itself at boot. This push covers the
-      // live case — the panel is already open and the conversation switched.
-      if (changed) ctx.send(CHANGES_PANEL, 'changes.reload', {}, meta?.tabId);
-      return;
+    if (meta?.sessionId && meta.sessionId !== sessionId) {
+      sessionId = meta.sessionId;
+      broadcastReviewRefresh(ctx);
     }
-
     const [tabId, state] = tabState(meta);
     const open = paramsFile(params);
     const hadFile = Boolean(state.file);
@@ -231,76 +206,65 @@ plugin({
         return { ok: true };
       }
 
-      // ── 改动 panel (protocol 13) ──
-      // The page never names a session: the backend holds what the host
-      // reported at mount time and fills it in here.
-      case 'changes.state':
+      // ── Inline review (protocol 15) ──
+      // The page shows this file's pending agent change as an inline diff and
+      // a review bar that walks every pending file of the conversation.
+      case 'review.state': {
+        const target = readString(params, 'file') || state.file || '';
+        if (!sessionId || !target) return { sessionId: sessionId ?? null, file: null, files: [] };
+        const result = (await ctx.call('changes.pending', { sessionId })) as
+          | { files?: PendingFile[] }
+          | undefined;
+        const files = Array.isArray(result?.files) ? result.files : [];
+        const entry = files.find((f) => f.path === target) ?? null;
         return {
-          sessionId: changes.sessionId ?? null,
-          workspaceId: changes.workspaceId ?? null,
-          root: changes.root ?? null,
-          requestedFile: changes.requestedFile ?? null,
+          sessionId,
+          file: entry,
+          files: files.map((f) => f.path),
         };
-
-      case 'changes.agent': {
-        if (!changes.sessionId) return { files: [], root: changes.root ?? null };
-        const result = (await ctx.call('changes.agent', {
-          sessionId: changes.sessionId,
-          workspaceId: changes.workspaceId,
-        })) as { files?: unknown; root?: string | null } | undefined;
-        if (typeof result?.root === 'string') changes.root = result.root;
-        return { files: result?.files ?? [], root: changes.root ?? null };
       }
 
-      case 'changes.checkpoints': {
-        if (!changes.sessionId) return { entries: [] };
-        return ctx.call('changes.checkpoints', { sessionId: changes.sessionId });
+      case 'review.keep': {
+        if (!sessionId) throw new Error('review.keep: no conversation');
+        const target = readString(params, 'file') || state.file || '';
+        const content = params.content === null ? null : String(params.content ?? '');
+        return ctx.call('changes.setBaseline', { sessionId, path: target, content });
       }
 
-      case 'changes.git': {
-        if (!changes.workspaceId) return { ok: false, error: 'workspace-not-found', root: null };
-        const result = (await ctx.call('changes.git', {
-          workspaceId: changes.workspaceId,
-        })) as { root?: string | null } | undefined;
-        if (typeof result?.root === 'string') changes.root = result.root;
-        return result;
+      case 'review.keepFile': {
+        if (!sessionId) throw new Error('review.keepFile: no conversation');
+        const target = readString(params, 'file') || state.file || '';
+        return ctx.call('changes.keepFile', { sessionId, path: target });
       }
 
-      case 'changes.revert': {
-        if (!changes.sessionId) throw new Error('changes.revert: no conversation');
-        return ctx.call('changes.revert', {
-          sessionId: changes.sessionId,
-          callId: String(params.callId ?? ''),
-          force: params.force === true,
-        });
+      case 'review.undoFile': {
+        if (!sessionId) throw new Error('review.undoFile: no conversation');
+        const target = readString(params, 'file') || state.file || '';
+        return ctx.call('changes.undoFile', { sessionId, path: target });
       }
 
-      case 'changes.show': {
-        // The 改动 view is a hidden sibling panel: it does not show up in the
-        // host's `+` picker (one plugin, one entry), so the editor header's
-        // 改动 button is how the user reaches it by hand.
-        await ctx.call('panel.open', { panelId: CHANGES_PANEL, focus: true });
-        return { ok: true };
-      }
-
-      case 'changes.open': {
-        // Open (or focus) the editor tab for a changed file and scroll to the
-        // line. The page resolves the absolute path; identity dedups tabs the
-        // same way `lsp.definition` does.
+      case 'review.open': {
+        // Walk to another pending file: same tab identity rule as go-to-definition.
         const target = readString(params, 'file');
-        if (!target) throw new Error('changes.open: missing file');
-        const line =
-          typeof params.line === 'number' && params.line > 0 ? Math.floor(params.line) : undefined;
-        // focus: the user asked to open this file, so the editor tab must come
-        // to the front instead of quietly opening behind the changes panel.
+        if (!target) throw new Error('review.open: missing file');
         await ctx.call('panel.open', {
           panelId: PANEL,
           focus: true,
-          params: line ? { file: target, line } : { file: target },
+          params: { file: target },
           identity: `file:${target}`,
         });
         return { ok: true };
       }
+
+      case 'editor.closeSelf':
+        // An undo deleted the file the agent had created: the tab has nothing left to show.
+        await ctx.call('panel.close', { panelId: PANEL, tabId });
+        return { ok: true };
+
+      case 'changes.show':
+        // The 改动 panel lives in its own plugin (protocol 15); the host finds
+        // whichever one provides it. Preselect the file this tab is showing.
+        return ctx.call('changes.show', state.file ? { file: state.file } : {});
 
       case 'lsp.start': {
         const file = readString(params, 'file');
@@ -455,11 +419,24 @@ plugin({
       return;
     }
 
+    if (event === 'session.changed') {
+      const next = (data as { sessionId?: unknown } | undefined)?.sessionId;
+      if (typeof next === 'string' && next && next !== sessionId) {
+        sessionId = next;
+        broadcastReviewRefresh(ctx);
+      }
+      return;
+    }
+    // A keep moved a baseline without writing a file.
+    if (event === 'changes.reviewChanged') {
+      broadcastReviewRefresh(ctx);
+      return;
+    }
+
     // A file changed on disk (agent edit, checkpoint revert, rename).
     if (event !== 'file.changed') return;
-    // The 改动 panel follows the conversation: an agent run, a revert and a
-    // rename all land here, several times per run.
-    scheduleChangesRefresh(ctx);
+    // Any write can add, change or settle a pending review.
+    broadcastReviewRefresh(ctx);
     const path = (data as { path?: unknown } | undefined)?.path;
     if (typeof path !== 'string') return;
     for (const [tabId, state] of tabs) {

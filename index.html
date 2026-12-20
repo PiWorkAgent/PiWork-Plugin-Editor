@@ -9,18 +9,34 @@
     <div id="root">
       <header>
         <span id="name">编辑器</span>
-        <span id="dirty" title="未保存的更改"></span>
+        <span id="dirty" data-tip="有未保存的更改"></span>
         <span class="spacer"></span>
-        <button id="reload" type="button">重新加载</button>
+        <button id="reload" type="button" data-tip="从磁盘重新读取这个文件">重新加载</button>
         <button id="save" type="button" disabled>保存</button>
-        <button id="changes" type="button" title="查看本次改动与 Git 工作区">改动</button>
+        <button id="changes" type="button" data-tip="打开变更面板：Git 变更与 AI 变更">变更</button>
       </header>
       <div id="banner" hidden>
         <span id="banner-text"></span>
-        <button id="banner-reload" type="button">重新加载</button>
-        <button id="banner-overwrite" type="button">仍然覆盖</button>
+        <button id="banner-reload" type="button" data-tip="放弃编辑器里的更改，载入磁盘上的新内容">重新加载</button>
+        <button id="banner-overwrite" type="button" data-tip="用编辑器里的内容覆盖磁盘上的文件">仍然覆盖</button>
       </div>
-      <div id="editor"></div>
+      <div id="editor-wrap">
+        <div id="editor"></div>
+        <div id="review" hidden>
+          <div class="review-group">
+            <button id="review-prev-chunk" class="icon" type="button" aria-label="上一处改动">↑</button>
+            <span id="review-chunk-pos"></span>
+            <button id="review-next-chunk" class="icon" type="button" aria-label="下一处改动">↓</button>
+          </div>
+          <div class="review-group" id="review-files">
+            <button id="review-prev-file" class="icon" type="button" aria-label="上一个文件">‹</button>
+            <span id="review-file-pos"></span>
+            <button id="review-next-file" class="icon" type="button" aria-label="下一个文件">›</button>
+          </div>
+          <button id="review-undo-file" type="button">撤销文件 <kbd></kbd></button>
+          <button id="review-keep-file" class="primary" type="button">保留文件 <kbd></kbd></button>
+        </div>
+      </div>
       <footer><span id="status">行 1，列 1</span><span id="lsp"></span></footer>
     </div>
     <script type="module" src="/src/ui/main.ts"></script>

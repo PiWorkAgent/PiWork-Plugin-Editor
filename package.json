@@ -1,8 +1,8 @@
 {
   "name": "com.pi.editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "代码编辑器 — 在右栏编辑代码：打开、保存、mtime 冲突提示、未保存关闭确认、agent 改动联动、LSP 诊断/hover/补全/转到定义/重命名与改动回退",
+  "description": "代码编辑器 — 在右栏编辑代码：打开、保存、mtime 冲突提示、未保存关闭确认、agent 改动联动、LSP 诊断/hover/补全/转到定义/重命名",
   "type": "module",
   "scripts": {
     "build": "npm run build:backend && npm run build:ui",
@@ -19,6 +19,7 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/lint": "^6.9.8",
+    "@codemirror/merge": "^6.13.0",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",

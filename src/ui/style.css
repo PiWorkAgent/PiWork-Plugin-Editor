@@ -55,7 +55,48 @@ button:disabled { opacity: .4; cursor: default; }
 #banner[hidden] { display: none; }
 #banner span { flex: 1; min-width: 0; }
 
+#editor-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 #editor { flex: 1; min-height: 0; overflow: hidden; }
+
+/* Cursor-style review bar: floats over the bottom of the editor while the
+   file has pending agent changes. */
+#review {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  z-index: 10;
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px 6px;
+  border: 1px solid hsl(var(--border, 0 0% 91%));
+  border-radius: 8px;
+  background: hsl(var(--card, 0 0% 100%));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  font-size: 11px; white-space: nowrap;
+}
+#review[hidden] { display: none; }
+#review .review-group {
+  display: flex; align-items: center; gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid hsl(var(--border, 0 0% 91%));
+  color: hsl(var(--muted-foreground, 0 0% 45%));
+  font-variant-numeric: tabular-nums;
+}
+#review .review-group[hidden] { display: none; }
+#review .review-group span { min-width: 3.2em; text-align: center; }
+#review button.icon {
+  width: 20px; height: 20px; padding: 0;
+  border: none; background: transparent;
+  font-size: 13px; line-height: 20px;
+  color: hsl(var(--muted-foreground, 0 0% 45%));
+}
+#review button.icon:hover { background: hsl(var(--accent, 0 0% 94%)); color: hsl(var(--foreground, 0 0% 5%)); }
+#review button.icon:disabled { opacity: .35; }
+#review > button:not(.icon) { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; }
+#review > button.primary {
+  background: hsl(var(--primary, 0 0% 9%));
+  color: hsl(var(--primary-foreground, 0 0% 98%));
+  border-color: transparent;
+}
+#review kbd { font: inherit; font-size: 10px; opacity: .65; }
 .cm-editor { height: 100%; }
 .cm-scroller { font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.55; }
 
@@ -139,3 +180,21 @@ footer {
   color: hsl(var(--primary-foreground, 0 0% 98%));
   border-color: transparent;
 }
+
+/* Tooltips for [data-tip], shared with the 变更 plugin. */
+.tip {
+  position: fixed; z-index: 1000;
+  max-width: 300px;
+  padding: 6px 10px;
+  border: 1px solid hsl(var(--border, 0 0% 91%));
+  border-radius: 6px;
+  background: hsl(var(--popover, var(--card, 0 0% 100%)));
+  color: hsl(var(--popover-foreground, var(--foreground, 0 0% 5%)));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-size: 12.5px; line-height: 1.5;
+  white-space: pre-line; overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tip-in .12s ease-out;
+}
+.tip[hidden] { display: none; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(-2px); } }

@@ -1,6 +1,6 @@
 # PiWork 插件：代码编辑器（`com.pi.editor`）
 
-PiWork 的首方代码编辑器插件，通过协议 13 的宿主契约工作：
+PiWork 的首方代码编辑器插件，通过协议 15 的宿主契约工作：
 
 - `contributes.editors` 认领文本文件；
 - `workspace.file.read/write` 读写工作区文件（宿主收口，带 mtime 冲突保护）；
@@ -9,11 +9,12 @@ PiWork 的首方代码编辑器插件，通过协议 13 的宿主契约工作：
 - `file.changed` 事件让缓冲随 agent 改动重载或提示冲突；
 - `contributes.processes` + `subprocess.*` 启动语言服务（TS/Python 随插件打包，
   Rust/Go/Java 用系统 PATH）；
-- `changes.*` 读取本次对话的改动与 Git 工作区，并回退 checkpoint。
+- `changes.show` 让编辑器头部的「改动」按钮打开改动面板，并选中当前文件。
 
-两个面板：`editor` 是右栏多标签编辑器（CodeMirror + LSP 诊断/hover/补全/
-转到定义/重命名）；`changes` 是它的隐藏兄弟面板（不在 `+` 菜单里出现），
-从编辑卡片或编辑器头部的「改动」按钮进入。
+面板 `editor` 是右栏多标签编辑器（CodeMirror + LSP 诊断/hover/补全/
+转到定义/重命名）。改动审阅在协议 15 拆成了独立插件
+[PiWork-Plugin-Changes](https://github.com/PiWorkAgent/PiWork-Plugin-Changes)（`com.pi.changes`）；
+没有安装它时，「改动」按钮会提示原因。
 
 页面是原生视图里的 CodeMirror 页面，后端进程负责一切文件与宿主交互。
 
@@ -21,7 +22,7 @@ PiWork 的首方代码编辑器插件，通过协议 13 的宿主契约工作：
 
 ```bash
 npm install
-npm run build          # dist/backend.mjs + ui/index.html + ui/changes.html
+npm run build          # dist/backend.mjs + ui/index.html
 npm run typecheck
 ```
 
