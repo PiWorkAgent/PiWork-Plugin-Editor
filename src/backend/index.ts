@@ -20,6 +20,8 @@ import {
 
 const PANEL = 'editor';
 const MAX_BYTES = 8 * 1024 * 1024;
+/** Code quoted into an ⌘L question; past this the agent reads the file. */
+const MAX_ASK_CODE = 30_000;
 
 interface TabState {
   file?: string;
@@ -260,6 +262,61 @@ plugin({
         // An undo deleted the file the agent had created: the tab has nothing left to show.
         await ctx.call('panel.close', { panelId: PANEL, tabId });
         return { ok: true };
+
+      case 'editor.ask': {
+        // ⌘L: the question goes to the conversation as a request card; the
+        // agent answers in the chat, where it can read and edit the file.
+        const file = state.file;
+        if (!file) throw new Error('editor.ask: no file');
+        const question = readString(params, 'question').trim().slice(0, 4000);
+        if (!question) throw new Error('editor.ask: empty question');
+        const code = typeof params.code === 'string' ? params.code : '';
+        const startLine = typeof params.startLine === 'number' ? params.startLine : 0;
+        const endLine = typeof params.endLine === 'number' ? params.endLine : startLine;
+        const cursorLine = typeof params.line === 'number' ? params.line : 1;
+        const language = readString(params, 'language');
+        const label = readString(params, 'label') || basename(file);
+        const excerpt = code.length > MAX_ASK_CODE ? `${code.slice(0, MAX_ASK_CODE)}\n…（已截断）` : code;
+        const fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((run) => run[0].length + 1)));
+        const agentText = code
+          ? [
+              `用户在代码编辑器里选中了 ${file} 第 ${startLine}–${endLine} 行，就这段代码提问。`,
+              `问题：${question}`,
+              `${fence}${language}\n${excerpt}\n${fence}`,
+              '需要更多上下文时读取这个文件；要修改代码就直接改这个文件。',
+            ].join('\n\n')
+          : [
+              `用户在代码编辑器里打开了 ${file}（光标在第 ${cursorLine} 行），就这个文件提问。`,
+              `问题：${question}`,
+              '先读取这个文件再回答；要修改代码就直接改这个文件。',
+            ].join('\n\n');
+        return ctx.call('chat.send', {
+          title: '询问代码',
+          text: question,
+          ...(code ? { quote: code } : {}),
+          agentText,
+          source: { label },
+          ...(state.workspaceId ? { workspaceId: state.workspaceId } : {}),
+        });
+      }
+
+      case 'editor.listDir': {
+        // Breadcrumb folder picker: one level at a time, expanded on demand.
+        const workspaceId = state.workspaceId ?? meta?.workspaceId;
+        if (!workspaceId) throw new Error('editor.listDir: no workspace');
+        return ctx.call('workspace.dir.list', {
+          workspaceId,
+          path: typeof params.path === 'string' ? params.path : '',
+        });
+      }
+
+      case 'editor.openFile': {
+        // Through the host's routing, so an image opens in its viewer and an
+        // already-open file just comes to the front.
+        const workspaceId = state.workspaceId ?? meta?.workspaceId;
+        if (!workspaceId) throw new Error('editor.openFile: no workspace');
+        return ctx.call('workspace.file.open', { workspaceId, path: readString(params, 'path') });
+      }
 
       case 'changes.show':
         // The 改动 panel lives in its own plugin (protocol 15); the host finds

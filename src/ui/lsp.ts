@@ -105,76 +105,6 @@ function askName(current: string): Promise<string | null> {
   });
 }
 
-interface MenuItem {
-  label: string;
-  hint?: string;
-  run: () => void;
-}
-
-/**
- * A right-click menu drawn inside this plugin page.
- *
- * The page is its own native view, so an absolutely positioned menu cannot be
- * covered by anything and needs no host freeze. It closes on any press outside
- * it, Escape, window blur or resize.
- */
-function showMenu(items: MenuItem[], x: number, y: number): void {
-  document.querySelector('.lsp-menu')?.remove();
-  const menu = document.createElement('div');
-  menu.className = 'lsp-menu';
-  menu.setAttribute('role', 'menu');
-  let closed = false;
-  const close = (): void => {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener('pointerdown', onPointer, true);
-    document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('blur', close);
-    window.removeEventListener('resize', close);
-    menu.remove();
-  };
-  const onPointer = (event: Event): void => {
-    if (event.target instanceof Node && menu.contains(event.target)) return;
-    close();
-  };
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') close();
-  };
-  for (const item of items) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'lsp-menu-item';
-    row.setAttribute('role', 'menuitem');
-    const label = document.createElement('span');
-    label.textContent = item.label;
-    row.append(label);
-    if (item.hint) {
-      const hint = document.createElement('span');
-      hint.className = 'lsp-menu-hint';
-      hint.textContent = item.hint;
-      row.append(hint);
-    }
-    // Keep the editor's selection and focus: the action needs the position
-    // the click resolved into, not wherever focus would land.
-    row.addEventListener('mousedown', (event) => event.preventDefault());
-    row.addEventListener('click', () => {
-      close();
-      item.run();
-    });
-    menu.append(row);
-  }
-  menu.style.left = '0px';
-  menu.style.top = '0px';
-  document.body.append(menu);
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
-  menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
-  document.addEventListener('pointerdown', onPointer, true);
-  document.addEventListener('keydown', onKey, true);
-  window.addEventListener('blur', close);
-  window.addEventListener('resize', close);
-}
-
 function offsetFor(state: EditorState, position: LspPosition): number {
   const lineNumber = Math.min(Math.max(position.line + 1, 1), state.doc.lines);
   const line = state.doc.line(lineNumber);
@@ -299,12 +229,18 @@ function hoverText(result: unknown): string {
     .trim();
 }
 
+/** What the editor's right-click menu offers while a language server runs. */
+export interface LspActions {
+  goToDefinition(view: EditorView, pos: number): Promise<void>;
+  rename(view: EditorView, pos: number): Promise<void>;
+}
+
 export function lspExtensions(input: {
   file: string;
   workspaceId: string;
   languageId: string;
   onError: (message: string) => void;
-}): Extension[] {
+}): { extensions: Extension[]; actions: LspActions } {
   const { file, workspaceId, languageId, onError } = input;
   const request = (method: string, params: Record<string, unknown>) =>
     sdk().request(method, { file, workspaceId, languageId, ...params });
@@ -365,7 +301,7 @@ export function lspExtensions(input: {
     }
   };
 
-  return [
+  const extensions = [
     hoverTooltip(
       async (view, pos) => {
         let text = '';
@@ -420,30 +356,7 @@ export function lspExtensions(input: {
         void goToDefinition(view, pos);
         return true;
       },
-      // Reachable without knowing the shortcuts; the native menu offers
-      // nothing this editor's users need.
-      contextmenu: (event, view) => {
-        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-        if (pos == null) return false;
-        event.preventDefault();
-        showMenu(
-          [
-            {
-              label: '转到定义',
-              hint: 'F12',
-              run: () => void goToDefinition(view, pos),
-            },
-            {
-              label: '重命名',
-              hint: 'F2',
-              run: () => void rename(view, pos),
-            },
-          ],
-          event.clientX,
-          event.clientY,
-        );
-        return true;
-      },
     }),
   ];
+  return { extensions, actions: { goToDefinition, rename } };
 }

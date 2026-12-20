@@ -64,39 +64,41 @@ function controlButton(type: 'accept' | 'reject', action: (e: MouseEvent) => voi
 }
 
 const reviewTheme = EditorView.theme({
-  '&.cm-merge-b .cm-changedLine': { backgroundColor: 'hsl(142 70% 45% / 0.13)' },
-  '&.cm-merge-b .cm-changedText': { background: 'hsl(142 70% 45% / 0.28)' },
+  '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--rv-added-line)' },
+  '&.cm-merge-b .cm-changedText': { background: 'var(--rv-added-text)', borderRadius: '2px' },
   '.cm-deletedChunk': {
-    backgroundColor: 'hsl(0 80% 60% / 0.12)',
-    paddingLeft: '6px',
+    backgroundColor: 'var(--rv-removed-line)',
+    paddingLeft: '4px',
     position: 'relative',
   },
-  '.cm-deletedChunk .cm-deletedText': { background: 'hsl(0 80% 60% / 0.3)' },
+  '.cm-deletedChunk .cm-deletedText': { background: 'var(--rv-removed-text)', borderRadius: '2px' },
   '.cm-deletedChunk del': { textDecoration: 'none' },
   '.cm-changeGutter': { width: '3px', paddingLeft: '0' },
-  '&.cm-merge-b .cm-changedLineGutter': { background: 'hsl(142 60% 42%)' },
-  '.cm-deletedLineGutter': { background: 'hsl(0 70% 55%)' },
+  '&.cm-merge-b .cm-changedLineGutter': { background: 'var(--rv-added-bar)' },
+  '.cm-deletedLineGutter': { background: 'var(--rv-removed-bar)' },
+  // Inside the block's top right, over the end of its first line, so they
+  // never cover the unchanged line above (Cursor's placement).
   '.cm-deletedChunk .cm-chunkButtons': {
     position: 'absolute',
-    insetInlineEnd: '8px',
-    top: '0',
+    insetInlineEnd: '14px',
+    top: '1px',
     zIndex: '2',
     display: 'flex',
     flexDirection: 'row-reverse',
     gap: '4px',
-    transform: 'translateY(-50%)',
   },
   '.cm-deletedChunk .cm-chunkButtons button': {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '6px',
     margin: '0',
-    padding: '1px 7px',
+    padding: '0 7px',
+    height: '19px',
     border: '1px solid hsl(var(--border, 0 0% 91%))',
     borderRadius: '4px',
     font: '500 11px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
     cursor: 'pointer',
-    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.08)',
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.12)',
   },
   '.cm-deletedChunk .cm-chunkButtons kbd': {
     font: 'inherit',
@@ -104,14 +106,16 @@ const reviewTheme = EditorView.theme({
     opacity: '0.7',
   },
   '.cm-deletedChunk .cm-chunkButtons .cm-review-undo': {
-    background: 'hsl(var(--background, 0 0% 100%))',
-    color: 'hsl(var(--foreground, 0 0% 5%))',
+    background: 'var(--ed-widget-bg)',
+    color: 'var(--ed-fg)',
   },
+  '.cm-deletedChunk .cm-chunkButtons .cm-review-undo:hover': { background: 'var(--ed-list-hover)' },
   '.cm-deletedChunk .cm-chunkButtons .cm-review-keep': {
-    background: 'hsl(var(--primary, 0 0% 9%))',
-    color: 'hsl(var(--primary-foreground, 0 0% 98%))',
+    background: 'var(--rv-keep-bg)',
+    color: 'var(--rv-keep-fg)',
     borderColor: 'transparent',
   },
+  '.cm-deletedChunk .cm-chunkButtons .cm-review-keep:hover': { filter: 'brightness(1.08)' },
 });
 
 /** The review extension for one file: diff against `original`. */
